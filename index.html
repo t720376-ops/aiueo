@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>あいうえお・4たくクイズ</title>
+    <style>
+        body {
+            font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", sans-serif;
+            background-color: #F0F4C3;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        #app-container {
+            width: 95%;
+            max-width: 500px;
+            background: white;
+            border-radius: 30px;
+            box-shadow: 0 10px 0 #AFB42B;
+            padding: 20px;
+            text-align: center;
+        }
+        .menu-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .menu-btn {
+            background: #D4E157;
+            color: #33691E;
+            font-size: 30px;
+            padding: 15px 0;
+            border-radius: 15px;
+            border: none;
+            cursor: pointer;
+            position: relative;
+            box-shadow: 0 5px 0 #9EAD2E;
+        }
+        .medal {
+            position: absolute;
+            top: -10px;
+            right: -5px;
+            font-size: 20px;
+        }
+        .choice-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr; /* 2x2の4択 */
+            gap: 10px;
+        }
+        .choice-card {
+            border: 3px solid #DCEDC8;
+            border-radius: 15px;
+            padding: 15px 5px;
+            cursor: pointer;
+            background: #fff;
+        }
+        .emoji { font-size: 60px; display: block; }
+        .label { display: none; font-size: 20px; font-weight: bold; color: #E91E63; }
+        
+        .hidden { display: none; }
+        .nav-btn {
+            padding: 15px 30px;
+            font-size: 18px;
+            border-radius: 50px;
+            border: none;
+            cursor: pointer;
+            margin-top: 20px;
+            background: #8BC34A;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <div id="menu-screen">
+        <h2 style="color:#558B2F">どの もじを さがす？</h2>
+        <div class="menu-grid" id="menuGrid"></div>
+        <div id="total-medals" style="font-size:18px; color:#666;"></div>
+    </div>
+
+    <div id="quiz-screen" class="hidden">
+        <div id="progress" style="color:#888;">第 1 問</div>
+        <h2 id="question-title">「あ」をさがしてね！</h2>
+        <div class="choice-grid" id="choices"></div>
+        <div id="msg" style="font-size:24px; font-weight:bold; height:40px; margin-top:10px;"></div>
+        <button id="next-btn" class="nav-btn hidden" onclick="loadQuestion()">つぎへ</button>
+    </div>
+
+    <div id="clear-screen" class="hidden">
+        <h1 style="color:#FF9800;">クリア！</h1>
+        <div id="item-icon" style="font-size:80px;">🎁</div>
+        <p id="item-name" style="font-size:20px; font-weight:bold;"></p>
+        <button class="nav-btn" onclick="showMenu()">メニューへ</button>
+    </div>
+</div>
+
+<script>
+    // 各文字の正解データ
+    const correctData = {
+        'あ': [ {t:"あひる", e:"🦆"}, {t:"あり", e:"🐜"}, {t:"あめ", e:"🍭"}, {t:"あさがお", e:"🌸"}, {t:"あたま", e:"🙆"} ],
+        'い': [ {t:"いちご", e:"🍓"}, {t:"いぬ", e:"🐕"}, {t:"いか", e:"🦑"}, {t:"いす", e:"🪑"}, {t:"いえ", e:"🏠"} ],
+        'う': [ {t:"うさぎ", e:"🐰"}, {t:"うし", e:"🐄"}, {t:"うちわ", e:"🪭"}, {t:"うみ", e:"🌊"}, {t:"うどん", e:"🍜"} ],
+        'え': [ {t:"えんぴつ", e:"✏️"}, {t:"えほん", e:"📚"}, {t:"えび", e:"🦐"}, {t:"えだまめ", e:"🫛"}, {t:"えがお", e:"😊"} ],
+        'お': [ {t:"おにぎり", e:"🍙"}, {t:"おおかみ", e:"🐺"}, {t:"おもちゃ", e:"🧸"}, {t:"おふろ", e:"🛁"}, {t:"おうかん", e:"👑"} ]
+    };
+
+    // ハズレ用のデータプール（正解以外の文字からランダムに選ぶ用）
+    const dummyData = [
+        {e:"🍎", t:"りんご"}, {e:"🐱", t:"ねこ"}, {e:"🍌", t:"ばなな"}, {e:"🎈", t:"ふうせん"},
+        {e:"🚗", t:"くるま"}, {e:"🐼", t:"ぱんだ"}, {e:"🍇", t:"ぶどう"}, {e:"🍰", t:"けーき"}
+    ];
+
+    const rewards = { 'あ': '🎖️ メダル', 'い': '💎 ほうせき', 'う': '🚀 ロケット', 'え': '🎨 パレット', 'お': '👑 かんむり' };
+    let cleared = {};
+
+    let currentMode = '';
+    let qIndex = 0;
+
+    function showMenu() {
+        document.getElementById('menu-screen').classList.remove('hidden');
+        document.getElementById('quiz-screen').classList.add('hidden');
+        document.getElementById('clear-screen').classList.add('hidden');
+        
+        const grid = document.getElementById('menuGrid');
+        grid.innerHTML = '';
+        ['あ','い','う','え','お'].forEach(char => {
+            const btn = document.createElement('button');
+            btn.className = 'menu-btn';
+            btn.innerHTML = `${char} <span class="medal">${cleared[char] ? rewards[char].split(' ')[0] : ''}</span>`;
+            btn.onclick = () => startQuiz(char);
+            grid.appendChild(btn);
+        });
+    }
+
+    function startQuiz(char) {
+        currentMode = char;
+        qIndex = 0;
+        document.getElementById('question-title').innerHTML = `「<span style="color:red; font-size:40px;">${char}</span>」ではじまるのは？`;
+        document.getElementById('menu-screen').classList.add('hidden');
+        document.getElementById('quiz-screen').classList.remove('hidden');
+        loadQuestion();
+    }
+
+    function loadQuestion() {
+        if (qIndex >= 5) {
+            showClear();
+            return;
+        }
+        document.getElementById('progress').innerText = `だい ${qIndex + 1} もん`;
+        document.getElementById('msg').innerText = '';
+        document.getElementById('next-btn').classList.add('hidden');
+
+        // 正解1つ + ハズレ3つを作る
+        const correct = correctData[currentMode][qIndex];
+        let choices = [correct];
+        
+        // ハズレをランダムに3つ選ぶ（重複なし）
+        let tempDummies = [...dummyData].sort(() => Math.random() - 0.5);
+        for(let i=0; i<3; i++) {
+            choices.push(tempDummies[i]);
+        }
+        choices.sort(() => Math.random() - 0.5);
+
+        const grid = document.getElementById('choices');
+        grid.innerHTML = '';
+        choices.forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'choice-card';
+            card.innerHTML = `<span class="emoji">${item.e}</span><span class="label">${item.t}</span>`;
+            card.onclick = () => {
+                if(item.t === correct.t) {
+                    document.getElementById('msg').innerText = "ピンポーン！";
+                    document.getElementById('msg').style.color = "#4CAF50";
+                    card.querySelector('.label').style.display = "block";
+                    card.style.borderColor = "#4CAF50";
+                    document.getElementById('next-btn').classList.remove('hidden');
+                    speak("せいかい！" + item.t);
+                    qIndex++;
+                } else {
+                    document.getElementById('msg').innerText = "ブブー！";
+                    document.getElementById('msg').style.color = "#F44336";
+                    speak("ちがうよ");
+                }
+            };
+            grid.appendChild(card);
+        });
+    }
+
+    function showClear() {
+        cleared[currentMode] = true;
+        document.getElementById('quiz-screen').classList.add('hidden');
+        document.getElementById('clear-screen').classList.remove('hidden');
+        document.getElementById('item-icon').innerText = rewards[currentMode].split(' ')[0];
+        document.getElementById('item-name').innerText = rewards[currentMode] + " を ゲット！";
+        speak("おめでとう！クリアだよ！");
+    }
+
+    function speak(msg) {
+        const uttr = new SpeechSynthesisUtterance(msg);
+        uttr.lang = 'ja-JP';
+        window.speechSynthesis.speak(uttr);
+    }
+
+    showMenu();
+</script>
+
+</body>
+</html>
